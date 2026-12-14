@@ -34,4 +34,19 @@ jobs:
       - run: npm ci && npm run lint && npm run typecheck && npm run build
         working-directory: web
       - run: python -m tests.browser
-      - run: docker compose config -q && docker compose build
+      - name: Boot the documented loopback demo
+        run: |
+          trap 'docker compose down -v' EXIT
+          docker compose config -q
+          docker compose up -d --build
+          ready=0
+          for i in {1..70}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:8030/health |
+               python -c 'import json,sys; v=json.load(sys.stdin); assert v["ok"] and v["demo"]' 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then docker compose logs --no-color; exit 1; fi
+          curl -fsS --max-time 5 http://127.0.0.1:8030/ | grep -q '<html'

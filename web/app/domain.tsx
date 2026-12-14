@@ -111,6 +111,7 @@ export const ru = {
     unmatched: 'Без оплаты',
     ambiguous: 'Спорные',
     rejected: 'Отклонено',
+    review: 'Повторная проверка',
     unallocated: 'Не распределено',
     queued: 'Ожидает',
     running: 'В работе',

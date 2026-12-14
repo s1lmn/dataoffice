@@ -97,6 +97,7 @@ function Reconciliation() {
     ['ambiguous', 'Спорные', ws.counts.ambiguous || 0],
     ['unmatched', 'Без оплаты', ws.counts.unmatched || 0],
   ];
+  if (ws.counts.review) groups.push(['review', 'Повторная проверка', ws.counts.review]);
   if (ws.counts.rejected) groups.push(['rejected', 'Отклонено', ws.counts.rejected]);
   return (
     <section className="panel flush reconcile">
@@ -177,6 +178,8 @@ export function Overview() {
     ],
     ['Документы', num(ws.docs.length), documents ? 'На проверке: ' + num(documents) : 'Нет ожидающих'],
   ];
+  if (ws.counts.review)
+    tasks.unshift(['Платежи', 'Повторная проверка', ws.counts.review, () => go('matches', 'review')]);
   return (
     <div className="stack overview">
       <section className="panel flush">

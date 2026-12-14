@@ -266,3 +266,102 @@ def test_worker_retry_and_cancel(monkeypatch):
     assert result["state"] == "failed" and result["attempts"] == 3
     with pytest.raises(tabular.Invalid):
         worker.cancel(second["id"], "operator")
+
+
+def test_late_refund_blocks_stale_review_and_preserves_old_xlsx(client):
+    reconcile()
+    login(client)
+    original = client.get("/matches?query=A2").json()[0]
+    path = "/matches/" + original["id"]
+
+    def decide(row, selected=None):
+        return client.post(
+            path + "/approve",
+            json={
+                "version": row["version"],
+                "tx_ids": row["tx_ids"] if selected is None else selected,
+                "reason": "Проверено по банковскому реестру",
+            },
+        )
+
+    manual = decide(original).json()
+    assert manual["state"] == "manual"
+    opts = {"tax_pct": 6}
+    before = task(client, "/reports", opts)
+    assert before["summary"]["count"] == 2
+    old_path = "/reports/" + before["report"]
+    old_data = client.get(old_path).json()
+    artifact = task(client, "/exports", {"format": "xlsx", "report": before["report"]})
+    file_url = "/exports/" + artifact["file"]
+    saved_bytes = client.get(file_url).content
+
+    # A new import finishes while the controller's previous dialog is still open.
+    incoming = BANK.splitlines()[0] + "\nT9;20.12.2026;RUB;100;2;A2;refund\n"
+    blob = client.post("/imports", files={"file": ("late.csv", incoming.encode())}).json()
+    assert task(client, "/imports/" + blob["id"] + "/run", {"kind": "bank"})["good"] == 1
+    assert decide(manual).status_code == 422
+    pending = task(client, "/reports", opts)
+    assert pending["summary"]["count"] == 1 and pending["summary"]["profit"] == "374.00"
+    held = client.get(path).json()
+    assert held["state"] == "review" and held["version"] == manual["version"] + 1
+    assert {t["code"] for t in held["transactions"]} == {"T4", "T9"}
+    assert held["refunds"] == 100
+    assert client.get("/matches?state=review").json()[0]["id"] == original["id"]
+    assert decide(held, manual["tx_ids"]).status_code == 422
+    assert task(client, "/reports", opts) == pending
+    assert client.get(path).json()["reviews"] == held["reviews"]
+    assert [r["actor"] for r in held["reviews"]] == ["admin", "system"]
+    with db.engine.connect() as c:
+        held_ids = c.scalars(sa.select(db.allocs.c.tx_id).where(db.allocs.c.match_id == original["id"]))
+        assert list(held_ids) == manual["tx_ids"]
+    assert client.get(old_path).json() == old_data
+    assert client.get(file_url).content == saved_bytes
+
+    final = decide(held).json()
+    assert final["state"] == "manual"
+    revised = task(client, "/reports", opts)
+    assert revised["summary"]["count"] == 2
+    assert revised["summary"]["profit"] == "1008.00"  # 374 + 1000 - 100 - 200 - 12 - 54
+    assert client.get(old_path + "/compare/" + revised["report"]).json()["profit"] == "-96.00"
+    assert client.get(old_path).json() == old_data
+    assert client.get(file_url).content == saved_bytes
+    assert task(client, "/reports", opts) == revised
+    export = task(client, "/exports", {"format": "xlsx", "report": revised["report"]})
+    book = load_workbook(io.BytesIO(client.get("/exports/" + export["file"]).content), read_only=True)
+    assert book["Операции"].max_row == 6  # header + five unique bank rows
+    assert book["Заказы"]["H3"].value == 900
+    book.close()
+    # Neither a direct edit nor reject → reapprove may drop the refund.
+    assert decide(final, manual["tx_ids"]).status_code == 422
+    assert task(client, "/reports", opts) == revised
+    rejected = client.post(
+        path + "/approve",
+        json={
+            "version": final["version"],
+            "tx_ids": [],
+            "reject": True,
+            "reason": "До уточнения",
+        },
+    ).json()
+    assert rejected["state"] == "rejected"
+    assert decide(rejected, manual["tx_ids"]).status_code == 422
+    assert client.get(path).json()["state"] == "rejected"
+    assert task(client, "/reports", opts)["summary"]["count"] == 1
+    assert decide(rejected, final["tx_ids"]).json()["state"] == "manual"
+    assert task(client, "/reports", opts) == revised
+
+
+def test_rejected_order_reopens_only_when_evidence_changes():
+    reconcile()
+    with db.engine.connect() as c:
+        key = c.scalar(sa.select(db.records.c.id).where(db.records.c.code == "A3"))
+        original = db.one(c, db.matches, key)
+    ledger.approve(key, original["version"], [], "Не хватает оплаты", True, "admin")
+    assert ledger.reconcile("operator")["rejected"] == 1
+    ingest("topup.csv", BANK.splitlines()[0] + "\nTA;03.12.2026;RUB;400;1;A3;payment\n", "bank")
+    assert ledger.reconcile("operator")["review"] == 1
+    with db.engine.connect() as c:
+        current = db.one(c, db.matches, key)
+        assert current["paid"] == Decimal("1000.00") and len(current["tx_ids"]) == 2
+    ledger.approve(key, current["version"], [], "Нужно уточнить отправителя", True, "admin")
+    assert ledger.reconcile("operator")["rejected"] == 1

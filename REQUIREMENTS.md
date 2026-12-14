@@ -12,6 +12,7 @@
 | DO-08 | exports.workbook/export/registry, XLSX и CSV | test_full_export_and_api_no_formula, test_export_neutralizes_injection, DO-A5 |
 | DO-09 | sheets.preview, simulate, TestBook, atomic addSheet + updateCells и read-back | test_sheets.py, browser, DO-A6. Без реальных ключей — Adapter unverified |
 | DO-10 | save_profile, watch-folder, повтор импорта, compare | test_scheduler_and_idempotence, test_sheet_header_type_profile_and_replay, test_ledger_rounding_and_scenario_is_not_additive |
+| DO-11 | decision_basis, refresh_review, ручное решение после возврата | test_late_refund_blocks_stale_review_and_preserves_old_xlsx, test_rejected_order_reopens_only_when_evidence_changes и браузерный импорт late-refund.csv |
 | Auth | Argon2id, токен сессии, CSRF, разграничение прав | test_login_role_csrf_expiry_and_logout, проверка viewer в браузере |
 | Изоляция | квоты, защитный subprocess, адреса не поступают от клиента, demo reset | test_file_and_archive_limits, test_unprocessed_delete_and_guarded_demo_reset, test_active_or_oversize_pdf_is_rejected |
 | Интерфейс | Next.js, типизированные компоненты, словарь ru, девять разделов | npm run lint, npm run typecheck, npm run build, tests.browser при 1440 и 375 px |

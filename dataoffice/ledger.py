@@ -79,24 +79,61 @@ def register(c, kind):
     return db.many(c, sa.select(db.records).where(db.records.c.kind == kind).order_by(db.records.c.code))
 
 
+HELD_STATES = ("manual", "rejected", "review")
+
+
+def refresh_review(c, current, order, related, reserved, previous_ids):
+    """Reopen frozen decisions, but never silently add new money to an approved order.
+
+    Held allocations remain reserved. The reviewer sees their own previously assigned
+    payments (even if their bank reference was wrong), plus currently available rows
+    with this reference. A repeated rebuild must not add another history event.
+    """
+    if current["state"] != "review" and not any(t["id"] not in previous_ids for t in related):
+        return
+    entries = sorted([*reserved, *related], key=lambda t: t["code"])
+    ids = [t["id"] for t in entries]
+    if current["state"] == "review" and ids == current["tx_ids"]:
+        return
+    reason = "После решения изменились операции. Заказ исключён из нового отчёта до повторной проверки."
+    mixed = any(t["currency"] != order["currency"] for t in entries)
+    paid, refunds = sums(entries) if not mixed else (None, None)
+    change = {"state": "review", "tx_ids": ids, "version": current["version"] + 1}
+    c.execute(
+        db.matches.update()
+        .where(db.matches.c.id == order["id"])
+        .values(**change, reason=reason, paid=paid, refunds=refunds)
+    )
+    db.history(c, order["id"], "system", {k: current[k] for k in change}, change, reason)
+
+
 def rebuild(c):
     orders, bank = register(c, "orders"), register(c, "bank")
     prior = {row["id"]: row for row in db.many(c, sa.select(db.matches))}
-    frozen = {k for k, row in prior.items() if row["state"] in ("manual", "rejected")}
-    allocated = set(
-        c.scalars(sa.select(db.allocs.c.tx_id).join(db.matches).where(db.matches.c.state == "manual"))
+    frozen = {k for k, row in prior.items() if row["state"] in HELD_STATES}
+    seen = {key: set(ids) for key, ids in c.execute(sa.select(db.basis.c.id, db.basis.c.seen))}
+    allocated = dict(
+        c.execute(
+            sa.select(db.allocs.c.tx_id, db.allocs.c.match_id)
+            .join(db.matches)
+            .where(db.matches.c.state.in_(HELD_STATES))
+        ).all()
     )
-    refs = defaultdict(list)
+    refs, reserved = defaultdict(list), defaultdict(list)
     for t in bank:
-        if t["id"] not in allocated:
+        if t["id"] in allocated:
+            reserved[allocated[t["id"]]].append(t)
+        else:
             refs[t["reference"]].append(t)
-    auto = db.matches.c.state.notin_(("manual", "rejected"))
+    auto = db.matches.c.state.notin_(HELD_STATES)
     c.execute(db.allocs.delete().where(db.allocs.c.match_id.in_(sa.select(db.matches.c.id).where(auto))))
     c.execute(db.matches.delete().where(auto))
     candidates, confirmed = [], []
     for order in orders:
         mid = order["id"]
         if mid in frozen:
+            # Legacy decisions have no baseline; reopen if any free row is unaccounted for.
+            refresh_review(c, prior[mid], order, refs[order["code"]], reserved[mid], seen.get(mid, set()))
             continue
         entries = refs[order["code"]]
         state, reason = classify(order, entries)
@@ -138,16 +175,43 @@ def reconcile(actor):
 
 def approve(key, version, tx_ids, reason, reject, actor):
     with db.tx() as c:
+        # Bank imports may have completed while a review dialog was open.
+        rebuild(c)
         current = db.one(c, db.matches, key)
         order = db.one(c, db.records, current["order_id"])
         if current["version"] != version:
-            raise Invalid("Сверка изменилась, обновите данные")
+            raise Invalid("Сверка изменилась, запустите «Сверить заново» и откройте заказ ещё раз")
         if len(set(tx_ids)) != len(tx_ids):
             raise Invalid("Одна операция указана дважды")
         ids = [] if reject else tx_ids
         entries = [db.one(c, db.records, k) for k in ids]
         gross, refunds = sums(entries)
+        # Remember only available evidence; a payment released by another reviewer
+        # can become relevant later and must then trigger another review.
+        seen = list(
+            c.scalars(
+                sa.select(db.records.c.id)
+                .outerjoin(db.allocs, db.allocs.c.tx_id == db.records.c.id)
+                .where(
+                    db.records.c.kind == "bank",
+                    db.records.c.reference == order["code"],
+                    sa.or_(db.allocs.c.match_id.is_(None), db.allocs.c.match_id == key),
+                )
+                .order_by(db.records.c.code)
+            )
+        )
         if not reject:
+            # This applies to every decision, including edits and an approval after
+            # rejection. A same-currency refund cannot disappear by unticking it.
+            missing = set(seen) - set(ids)
+            if missing and c.scalar(
+                sa.select(db.records.c.id).where(
+                    db.records.c.id.in_(missing),
+                    db.records.c.direction == "refund",
+                    db.records.c.currency == order["currency"],
+                )
+            ):
+                raise Invalid("Включите возврат или исключите заказ до уточнения")
             if any(t["kind"] != "bank" or t["currency"] != order["currency"] for t in entries):
                 raise Invalid("Выберите банковские операции той же валюты")
             if gross != order["amount"] or refunds > gross:
@@ -157,6 +221,8 @@ def approve(key, version, tx_ids, reason, reject, actor):
             ):
                 raise Invalid("Операция уже распределена")
         state = "rejected" if reject else "manual"
+        c.execute(db.basis.delete().where(db.basis.c.id == key))
+        c.execute(db.basis.insert().values(id=key, order_id=key, seen=seen))
         c.execute(db.allocs.delete().where(db.allocs.c.match_id == key))
         c.execute(
             db.matches.update()
@@ -171,7 +237,7 @@ def approve(key, version, tx_ids, reason, reject, actor):
             key,
             actor,
             {"state": current["state"], "tx_ids": current["tx_ids"]},
-            {"state": state, "tx_ids": ids},
+            {"state": state, "tx_ids": ids, "seen": seen},
             reason,
         )
         rebuild(c)

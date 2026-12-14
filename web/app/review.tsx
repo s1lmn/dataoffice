@@ -355,7 +355,7 @@ export function Matches() {
     'partial',
     'ambiguous',
     'unmatched',
-    ...['manual', 'rejected'].filter((k) => ws.counts[k]),
+    ...['review', 'manual', 'rejected'].filter((k) => ws.counts[k]),
   ];
   useEffect(() => {
     let active = true;
@@ -384,7 +384,7 @@ export function Matches() {
       clearTimeout(t);
       active = false;
     };
-  }, [api, state, offset, query, count, nonce]);
+  }, [api, state, offset, query, count, nonce, ws.counts.review]);
   function open(id: string) {
     run(async () => {
       const data = await api<Detail>('/matches/' + id);

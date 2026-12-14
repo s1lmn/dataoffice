@@ -125,6 +125,8 @@ matches = table(
     C("refunds", D),
     C("version", Int),
 )
+# Evidence reviewed at the last human decision. Added without rewriting old snapshots.
+basis = table("decision_basis", fk("order_id", "normalized_record", unique=True), C("seen", J))
 allocs = table(
     "allocation",
     fk("tx_id", "normalized_record", unique=True),

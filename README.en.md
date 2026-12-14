@@ -2,6 +2,8 @@
 
 A local, single-tenant workspace for reconciling supplier price lists, order registers and bank entries with auditable source rows. Review uncertain OCR fields next to a rasterized invoice, explain an ambiguous payment match, then export a versioned Excel report. The demo is synthetic and the interface is in Russian.
 
+**Try a failure case:** Accept the disputed date on SO-0491, generate a report, import [this synthetic refund](docs/late-refund.csv) as a bank file and reconcile again. [The controller sees a reopened case](docs/screenshots/06-late-refund.png). Its original transfer stays reserved, the next report excludes the order until review, and the historical XLSX stays intact. [Regression with export checks](tests/test_flow.py) · [CI](https://github.com/s1lmn/dataoffice/actions/workflows/ci.yml).
+
 - Start with `docker compose up --build` (PostgreSQL) or `./run.sh` (SQLite; Linux, Python 3.12, Node.js ≥22, Tesseract 5, English/Russian models and DejaVu fonts).
 - Open [localhost:8030](http://127.0.0.1:8030). Select **Контролёр** (controller) and **Открыть рабочую область**. Wait for 30 invoices to load in the background.
 - **Импорт** upload → **Сопоставление** map → **Качество данных** resolve issues → **Документы** review OCR → **Сверка** reconcile → **Отчёты** compare snapshots → **Экспорт** download.

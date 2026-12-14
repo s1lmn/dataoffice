@@ -596,6 +596,7 @@ nav .count {
 .state-light.partial {
   background: #af7041;
 }
+.state-light.review,
 .state-light.ambiguous,
 .state-light.rejected {
   background: #b35e60;
@@ -624,6 +625,7 @@ nav .count {
   background: var(--bg-warn);
   color: var(--ink-warn);
 }
+.badge.review,
 .badge.ambiguous,
 .badge.failed,
 .badge.rejected {

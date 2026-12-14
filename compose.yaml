@@ -27,7 +27,9 @@ services:
       - "127.0.0.1:8030:8000"
     volumes:
       - documents:/data
-    networks: [isolated]
+    # The published loopback port needs a regular bridge on current Docker.
+    # PostgreSQL stays on the private network, with no published port.
+    networks: [browser, isolated]
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
@@ -38,6 +40,8 @@ services:
     mem_limit: 1536m
     stop_grace_period: 60s
 networks:
+  browser:
+    driver: bridge
   isolated:
     internal: true
 volumes:

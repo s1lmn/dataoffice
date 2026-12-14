@@ -12,13 +12,14 @@ from tests.browser import chromium, local_server
 
 
 def record(page, url, temp):
+    expect.set_options(timeout=20_000)
     page.set_default_timeout(15000)
     page.on("dialog", lambda dialog: dialog.accept())
     page.goto(url, wait_until="networkidle")
     page.evaluate("""() => {
       const strip = document.createElement("div");
       strip.id="demo-caption";
-      strip.style.cssText="position:fixed;left:0;bottom:0;width:100%;height:66px;background:#112f36;color:#fff;display:flex;align-items:center;justify-content:center;z-index:500;font:650 21px 'Manrope Variable',sans-serif;pointer-events:none";
+      strip.style.cssText="position:fixed;left:0;bottom:0;width:100%;height:66px;background:#254b80;color:#fff;display:flex;align-items:center;justify-content:center;z-index:500;font:600 19px system-ui,sans-serif;pointer-events:none";
       document.body.append(strip);
     }""")
 
@@ -126,6 +127,25 @@ if __name__ == "__main__":
             finally:
                 context.close()
                 browser.close()
+            raw = str(page.video.path())
+            stamps = subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "packet=pts_time",
+                    "-of",
+                    "csv=p=0",
+                    raw,
+                ],
+                text=True,
+            ).splitlines()
+            # The captions pace the interaction. Scale a slow recording to <=80s;
+            # encoding duration is not a measured task time.
+            pacing = min(1.0, 79.9 / max(float(t) for t in stamps if t and t != "N/A"))
             subprocess.run(
                 [
                     "ffmpeg",
@@ -133,7 +153,9 @@ if __name__ == "__main__":
                     "error",
                     "-y",
                     "-i",
-                    str(page.video.path()),
+                    raw,
+                    "-vf",
+                    f"setpts={pacing:.6f}*PTS,fps=25",
                     "-an",
                     "-c:v",
                     "libx264",

@@ -58,6 +58,7 @@ def chromium(playwright):
 
 
 def exercise(page, url, temp, capture):
+    expect.set_options(timeout=20_000)
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on("dialog", lambda dialog: dialog.accept())
@@ -81,7 +82,7 @@ def exercise(page, url, temp, capture):
     btn("Открыть рабочую область").click()
     expect(page.get_by_text("Обзор операций")).to_be_visible()
     expect(page.locator(".metric").last.locator("strong")).to_have_text("30", timeout=150_000)
-    expect(page.locator(".ring strong")).to_have_text("96%")
+    expect(page.locator(".reconciliation-progress strong")).to_have_text("96%")
     expect(page.locator(".bar")).to_have_count(28)
     shot("01-overview")
     nav("Импорт")

@@ -1,20 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import {
-  ArrowDownToLine,
-  ArrowRight,
-  ArrowUpRight,
-  ChartNoAxesCombined,
-  CheckCircle2,
-  ChevronRight,
-  FileCheck2,
-  FileSpreadsheet,
-  Layers3,
-  ReceiptText,
-  ScanText,
-  Scale,
-  WalletMinimal,
-} from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, CheckCircle2, FileSpreadsheet } from 'lucide-react';
 import {
   Badge,
   cash,
@@ -34,29 +20,6 @@ import {
   timeLabel,
   useOffice,
 } from './domain';
-
-function Tile({
-  title,
-  value,
-  caption,
-  icon: Icon,
-}: {
-  title: string;
-  value: string;
-  caption: string;
-  icon: typeof Scale;
-}) {
-  return (
-    <section className="metric">
-      <div>
-        <span>{title}</span>
-        <Icon />
-      </div>
-      <strong>{value}</strong>
-      <small>{caption}</small>
-    </section>
-  );
-}
 
 function Revenue({ snapshot }: { snapshot: Snapshot }) {
   const { go } = useOffice();
@@ -124,50 +87,49 @@ function Revenue({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-function Ring() {
+function Reconciliation() {
   const { ws, go } = useOffice();
-  const all = Object.values(ws.counts).reduce((a, b) => a + b, 0);
-  const matching = (ws.counts.matched || 0) + (ws.counts.manual || 0);
-  const groups: [string, string, number, string][] = [
-    ['', 'Сверено', matching, '#00856b'],
-    ['partial', 'Частично', ws.counts.partial || 0, '#eca848'],
-    ['ambiguous', 'Спорные', ws.counts.ambiguous || 0, '#e17b5a'],
-    ['unmatched', 'Без оплаты', ws.counts.unmatched || 0, '#b3c2c9'],
+  const total = Object.values(ws.counts).reduce((a, b) => a + b, 0);
+  const matched = (ws.counts.matched || 0) + (ws.counts.manual || 0);
+  const groups: [string, string, number][] = [
+    ['confirmed', 'Сверено', matched],
+    ['partial', 'Частично', ws.counts.partial || 0],
+    ['ambiguous', 'Спорные', ws.counts.ambiguous || 0],
+    ['unmatched', 'Без оплаты', ws.counts.unmatched || 0],
   ];
-  if (ws.counts.rejected) groups.push(['rejected', 'Отклонено', ws.counts.rejected, '#a083c2']);
-  let from = 0;
-  const gradient = groups
-    .map(([, _, n, color]) => {
-      const start = from;
-      from += (n * 100) / all;
-      return color + ' ' + start + '% ' + from + '%';
-    })
-    .join(',');
+  if (ws.counts.rejected) groups.push(['rejected', 'Отклонено', ws.counts.rejected]);
   return (
-    <section className="panel reconcile">
-      <div className="section-head">
+    <section className="panel flush reconcile">
+      <div className="bar-head">
         <h2>Сверка заказов</h2>
-        <button aria-label="Открыть сверку" className="icon" onClick={() => go('matches')}>
-          <ArrowUpRight />
+        <button className="link" onClick={() => go('matches')}>
+          Реестр <ArrowUpRight />
         </button>
       </div>
-      {all ? (
+      {total ? (
         <>
-          <div className="ring" style={{ background: 'conic-gradient(' + gradient + ')' }}>
+          <div className="reconciliation-progress">
             <div>
-              <strong>{num((100 * matching) / all)}%</strong>
-              <small>сверено</small>
+              <label htmlFor="reconcile-meter">Сверено из {num(total)}</label>
+              <strong>{num((100 * matched) / total)}%</strong>
             </div>
+            <progress id="reconcile-meter" value={matched} max={total} />
           </div>
-          <div className="legend">
-            {groups.map(([state, label, n, color]) => (
-              <button key={label} onClick={() => go('matches', state || 'confirmed')}>
-                <i style={{ backgroundColor: color }} />
-                {label}
-                <b>{num(n)}</b>
-              </button>
-            ))}
-          </div>
+          <table aria-label="Статусы сверки">
+            <tbody>
+              {groups.map(([state, label, n]) => (
+                <tr key={state}>
+                  <th scope="row">
+                    <button className="link reconcile-link" onClick={() => go('matches', state)}>
+                      <i className={'state-light ' + state} />
+                      {label}
+                    </button>
+                  </th>
+                  <td className="number">{num(n)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       ) : (
         <Empty>Сначала запустите сверку</Empty>
@@ -175,7 +137,6 @@ function Ring() {
     </section>
   );
 }
-
 export function Overview() {
   const { ws, api, go } = useOffice();
   const current =
@@ -193,118 +154,159 @@ export function Overview() {
   const s = current?.summary;
   const documents = ws.docs.filter((d) => !d.confirmed).length;
   const issues = issueTotal(ws);
-  const review: [typeof Scale, string, number, () => void][] = [
-    [FileCheck2, 'Строки с ошибками', issues, () => go('issues')],
-    [ScanText, 'Документы без подтверждения', documents, () => go('documents')],
-    [Scale, 'Спорные совпадения', ws.counts.ambiguous || 0, () => go('matches', 'ambiguous')],
+  const tasks: [string, string, number, () => void][] = [
+    ['Импорт', 'Строки с ошибками', issues, () => go('issues')],
+    ['Счета', 'Документы без подтверждения', documents, () => go('documents')],
+    ['Платежи', 'Спорные совпадения', ws.counts.ambiguous || 0, () => go('matches', 'ambiguous')],
+  ];
+  const facts = [
+    [
+      'Выручка',
+      s ? cash(s.net, s.currency) : '—',
+      s ? 'Сверено заказов: ' + num(s.count) : 'Нет отчёта',
+    ],
+    [
+      'Результат',
+      s ? cash(s.profit, s.currency) : '—',
+      s ? 'Маржа ' + num(s.margin) + '% · налог ' + current.options.tax_pct + '%' : 'По снимку отчёта',
+    ],
+    [
+      'Строки реестров',
+      num(rowsTotal(ws)),
+      'Принято ' + num(rowsTotal(ws) - issues) + ' · Ошибок ' + num(issues),
+    ],
+    ['Документы', num(ws.docs.length), documents ? 'На проверке: ' + num(documents) : 'Нет ожидающих'],
   ];
   return (
-    <div className="stack">
-      <div className="metrics">
-        <Tile
-          title="Выручка"
-          icon={WalletMinimal}
-          value={s ? cash(s.net, s.currency) : '—'}
-          caption={s ? 'Сверено заказов: ' + num(s.count) : 'Нет отчёта'}
-        />
-        <Tile
-          title="Результат"
-          icon={ChartNoAxesCombined}
-          value={s ? cash(s.profit, s.currency) : '—'}
-          caption={
-            s
-              ? 'Маржа ' + num(s.margin) + '% · налог ' + current.options.tax_pct + '%'
-              : 'По снимку отчёта'
-          }
-        />
-        <Tile
-          title="Строки реестров"
-          icon={Layers3}
-          value={num(rowsTotal(ws))}
-          caption={'Принято: ' + num(rowsTotal(ws) - issues) + ' · Ошибок: ' + num(issues)}
-        />
-        <Tile
-          title="Документы"
-          icon={ReceiptText}
-          value={num(ws.docs.length)}
-          caption={documents ? 'На проверке: ' + num(documents) : 'Без ожидающих проверок'}
-        />
-      </div>
-      <div className="split">
-        <>
-          {snapshot ? (
-            <Revenue snapshot={snapshot} />
-          ) : (
-            <section className="panel">
-              <Empty>{error || 'Создайте первый отчёт, чтобы увидеть выручку'}</Empty>
-            </section>
+    <div className="stack overview">
+      <section className="panel flush">
+        <div className="bar-head">
+          <h2>Сводка</h2>
+          {current && (
+            <span className="micro">
+              Снимок <code>{short(current.id)}</code> · {timeLabel(current.created)}
+            </span>
           )}
-        </>
-        <Ring />
-      </div>
-      <div className="bottom-grid">
-        <section className="panel">
-          <div className="section-head">
-            <h2>Нужна проверка</h2>
-            <span className="micro">Сейчас</span>
-          </div>
-          {review.map(([Icon, label, count, action]) => (
-            <button className="row-cta" key={label} onClick={action}>
-              <Icon />
-              <span>{label}</span>
-              <b>{num(count)}</b>
-              <ChevronRight />
-            </button>
-          ))}
-        </section>
-        <section className="panel">
-          <div className="section-head">
-            <h2>Последние пакеты</h2>
-            <button className="link" onClick={() => go('imports')}>
-              Все <ArrowRight />
-            </button>
-          </div>
-          {ws.batches.slice(0, 3).map((row) => (
-            <div className="file-row" key={row.id}>
-              <FileSpreadsheet />
-              <span>{ws.files.find((f) => f.id === row.file_id)?.name}</span>
-              <small>{num(row.good + row.bad)} строк</small>
-              <span className="badge done">{num(row.good)} принято</span>
+        </div>
+        <dl className="overview-sheet">
+          {facts.map(([name, value, hint]) => (
+            <div className="metric" key={name}>
+              <dt>{name}</dt>
+              <dd>
+                <strong>{value}</strong>
+                <small>{hint}</small>
+              </dd>
             </div>
           ))}
-          {!ws.batches.length && <Empty>Нет обработанных файлов</Empty>}
+        </dl>
+      </section>
+      <div className="split">
+        <section className="panel flush queue">
+          <div className="bar-head">
+            <h2>Требуют проверки</h2>
+            <span className="micro">Текущие данные</span>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Раздел</th>
+                  <th>Что проверить</th>
+                  <th className="number">Записей</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.map(([area, label, n, action]) => (
+                  <tr key={area}>
+                    <td>{area}</td>
+                    <td>
+                      <button className="link" onClick={action}>
+                        {label}
+                        <ArrowRight />
+                      </button>
+                    </td>
+                    <td className={'number ' + (n ? 'issue' : '')}>{num(n)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
+        <Reconciliation />
       </div>
+      {snapshot ? (
+        <Revenue snapshot={snapshot} />
+      ) : (
+        <section className="panel">
+          <Empty>{error || 'Создайте отчёт для графика выручки'}</Empty>
+        </section>
+      )}
+      <section className="panel flush">
+        <div className="bar-head">
+          <h2>Последние пакеты</h2>
+          <button className="link" onClick={() => go('imports')}>
+            Импорт <ArrowUpRight />
+          </button>
+        </div>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Файл</th>
+                <th>Реестр</th>
+                <th>Обработан</th>
+                <th className="number">Строк</th>
+                <th className="number">Принято</th>
+                <th className="number">Исключений</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ws.batches.slice(0, 4).map((row) => (
+                <tr key={row.id}>
+                  <td>{ws.files.find((f) => f.id === row.file_id)?.name}</td>
+                  <td>{ru.types[row.kind]}</td>
+                  <td>{timeLabel(row.created)}</td>
+                  <td className="number">{num(row.good + row.bad)}</td>
+                  <td className="number">{num(row.good)}</td>
+                  <td className={'number ' + (row.bad ? 'issue' : '')}>{num(row.bad)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!ws.batches.length && <Empty>Нет обработанных файлов</Empty>}
+      </section>
       {current && (
-        <small className="muted">
-          Финансовые показатели по снимку {short(current.id)} от {timeLabel(current.created)}. Налог и
-          маржа расчётные, без постоянных расходов.
-        </small>
+        <small className="muted">Налог и маржа расчётные. Постоянные расходы не включены.</small>
       )}
     </div>
   );
 }
-
 function SummaryPanel({ s }: { s: Summary }) {
   return (
-    <section className="panel">
-      <h2>Расчёт · {s.currency}</h2>
-      <div className="statement">
-        {['gross', 'refunds', 'net', 'cost', 'fee', 'tax', 'profit', 'margin'].map((key) => (
-          <div key={key} className={key === 'profit' ? 'total' : ''}>
-            <span>{ru.fields[key]}</span>
-            <b>{key === 'margin' ? num(s[key]) + (s[key] ? '%' : '') : cash(s[key], s.currency)}</b>
-          </div>
-        ))}
+    <section className="panel flush">
+      <div className="bar-head">
+        <h2>Финансовый итог</h2>
+        <span className="micro">{s.currency}</span>
       </div>
-      <p className="muted">
-        Результат = поступления − возвраты − себестоимость − комиссия − оценка налога. Постоянные расходы
-        не учтены.
+      <table aria-label="Финансовый расчёт" className="statement">
+        <tbody>
+          {['gross', 'refunds', 'net', 'cost', 'fee', 'tax', 'profit', 'margin'].map((key) => (
+            <tr key={key} className={key === 'profit' ? 'total' : key === 'net' ? 'subtotal' : ''}>
+              <th scope="row">{ru.fields[key]}</th>
+              <td className="number">
+                {key === 'margin' ? num(s[key]) + (s[key] ? '%' : '') : cash(s[key], s.currency)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="panel-foot">
+        Результат = поступления − возвраты − себестоимость − комиссия − оценка налога.
       </p>
     </section>
   );
 }
-
 function SnapshotSelect({ id, set }: { id: string; set: (value: string) => void }) {
   const { ws } = useOffice();
   return (
@@ -376,6 +378,7 @@ export function Reports() {
       : tab === 'transactions'
         ? ['code', 'order', 'day', 'direction', 'amount', 'fee']
         : ['code', 'status', 'reason'];
+  const moneyFields = ['net', 'profit', 'amount', 'fee'];
   return (
     <div className="stack">
       <section className="panel">
@@ -461,7 +464,7 @@ export function Reports() {
       </section>
       {result && snap ? (
         <>
-          <div className="bottom-grid">
+          <div className="bottom-grid report-grid">
             <SummaryPanel s={result.summary} />
             <section className="panel">
               <div className="section-head">
@@ -535,7 +538,9 @@ export function Reports() {
                 <thead>
                   <tr>
                     {cols.map((k) => (
-                      <th key={k}>{ru.fields[k]}</th>
+                      <th key={k} className={moneyFields.includes(k) ? 'number' : undefined}>
+                        {ru.fields[k]}
+                      </th>
                     ))}
                     <th>Источник</th>
                   </tr>
@@ -544,11 +549,13 @@ export function Reports() {
                   {list.map((r) => (
                     <tr key={r.id}>
                       {cols.map((k) => (
-                        <td key={k}>
+                        <td key={k} className={moneyFields.includes(k) ? 'number' : undefined}>
                           {k === 'status' ? (
                             <Badge value={r[k]} />
                           ) : k === 'direction' ? (
                             ru.fields[r[k]]
+                          ) : moneyFields.includes(k) ? (
+                            cash(r[k], result.summary.currency)
                           ) : (
                             r[k]
                           )}
@@ -601,7 +608,7 @@ export function Exports() {
           />
         </section>
       )}
-      <div className="export-grid">
+      <div className="panel flush export-list">
         {[
           ['xlsx', 'Отчёт Excel', 'Итоги, заказы, операции, исключения и источники.'],
           ['csv', 'Заказы CSV', 'Подтверждённые заказы в UTF-8 с разделителем «;».'],
@@ -611,10 +618,12 @@ export function Exports() {
             'Весь текущий каталог и непринятые строки со ссылками на источник.',
           ],
         ].map(([format, label, text]) => (
-          <section className="panel export" key={format}>
+          <section className="export" key={format}>
             <FileSpreadsheet />
-            <h2>{label}</h2>
-            <p>{text}</p>
+            <div>
+              <h2>{label}</h2>
+              <p>{text}</p>
+            </div>
             <button
               className="secondary"
               disabled={busy || (!id && format !== 'registry')}

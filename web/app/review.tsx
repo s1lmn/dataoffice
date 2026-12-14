@@ -222,7 +222,7 @@ export function Documents() {
                 Проверьте выделенные поля по оригиналу: {warnings}
               </div>
             )}
-            <div className="cols">
+            <div className="ocr-fields">
               {Object.entries(doc.fields).map(([k, v]) => {
                 const control = {
                   value: values[k] || '',
@@ -244,20 +244,18 @@ export function Documents() {
                       (['items', 'party'].includes(k) ? 'full' : '')
                     }
                   >
-                    <span>
-                      {ru.fields[k]}
-                      <small>
-                        {v.manual
-                          ? 'Вручную'
-                          : v.page
-                            ? 'стр. ' +
-                              v.page +
-                              ' · ' +
-                              (v.bbox ? Math.round(v.confidence * 100) + '%' : 'текст')
-                            : 'Нет значения'}
-                      </small>
-                    </span>
+                    <b>{ru.fields[k]}</b>
                     {k === 'items' ? <textarea {...control} rows={2} /> : <input {...control} />}
+                    <small>
+                      {v.manual
+                        ? 'Вручную'
+                        : v.page
+                          ? 'стр. ' +
+                            v.page +
+                            ' · ' +
+                            (v.bbox ? Math.round(v.confidence * 100) + '%' : 'текст')
+                          : 'Нет значения'}
+                    </small>
                   </label>
                 );
               })}

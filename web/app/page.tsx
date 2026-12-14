@@ -10,9 +10,7 @@ import {
   CircleAlert,
   Columns3,
   FileCheck2,
-  Files,
   FileSpreadsheet,
-  FolderOpen,
   History as HistoryIcon,
   LayoutDashboard,
   LoaderCircle,
@@ -21,10 +19,8 @@ import {
   Plus,
   ScanText,
   Scale,
-  ShieldCheck,
   TableProperties,
   Upload,
-  UserRound,
   X,
 } from 'lucide-react';
 import {
@@ -64,10 +60,9 @@ function Logo() {
   return (
     <div className="logo">
       <svg viewBox="0 0 34 34" fill="none" aria-hidden>
-        <rect width="34" height="34" rx="10" fill="#a1eed1" />
-        <path d="M8 10h11c4 0 7 3.1 7 7s-3 7-7 7H8V10Z" fill="#123a3b" />
-        <path d="M12 14h7a3 3 0 1 1 0 6h-7v-6Z" fill="#a1eed1" />
-        <path d="M8 16h8v2H8z" fill="#a1eed1" />
+        <rect width="34" height="34" rx="5" fill="#254b80" />
+        <path d="M8 8h18v18H8z" stroke="white" strokeWidth="1.8" />
+        <path d="M8 14h18M8 20h18M15 8v18" stroke="#d5e4fb" strokeWidth="1.5" />
       </svg>
       DataOffice
     </div>
@@ -93,50 +88,37 @@ function Login({ demo, onLogin }: { demo: boolean; onLogin: (s: Session) => void
   }
   return (
     <main className="login-wrap">
-      <section className="login-intro">
-        <Logo />
-        <div>
-          <div className="eyebrow">РЕЕСТРЫ • ДОКУМЕНТЫ • СВЕРКА</div>
-          <h1>
-            От строки в файле
-            <br />
-            до строки <em>в отчёте.</em>
-          </h1>
-          <p>
-            Найдите расхождения в платежах, проверьте распознанные счета и сохраните источник каждой
-            суммы.
-          </p>
-        </div>
-        <div className="flow">
-          <Files /> <ChevronRight /> <ScanText /> <ChevronRight /> <Scale /> <ChevronRight />{' '}
-          <TableProperties />
-        </div>
-      </section>
       <form onSubmit={enter} className="login-form">
-        <div className="eyebrow">
-          <ShieldCheck /> {demo ? 'ЛОКАЛЬНОЕ ДЕМО' : 'ЛОКАЛЬНАЯ ОБЛАСТЬ'}
+        <div className="login-brand">
+          <Logo />
+          <span className="demo-mark">{demo ? 'Демо' : 'Локально'}</span>
         </div>
-        <h2>Войти в DataOffice</h2>
-        <p>
-          {demo
-            ? 'Только синтетические данные. Выберите, что хотите проверить.'
-            : 'Укажите роль и пароль для входа.'}
-        </p>
-        {(['admin', 'operator', 'viewer'] as Role[]).map((r) => (
-          <label key={r} className={'role ' + (r === role ? 'selected' : '')}>
-            <input type="radio" name="role" value={r} checked={r === role} onChange={() => setRole(r)} />
-            <span>
-              <b>{ru.roles[r]}</b>
-              <small>
-                {r === 'admin'
-                  ? 'Все функции и спорные платежи'
-                  : r === 'operator'
-                    ? 'Загрузка, проверка и выгрузка'
-                    : 'Чтение без изменений'}
-              </small>
-            </span>
-          </label>
-        ))}
+        <h1>Вход в рабочую область</h1>
+        <p>{demo ? 'Paper Lab. Только синтетические данные.' : 'Укажите роль и пароль для входа.'}</p>
+        <fieldset className="roles">
+          <legend>Роль</legend>
+          {(['admin', 'operator', 'viewer'] as Role[]).map((r) => (
+            <label key={r} className={'role ' + (r === role ? 'selected' : '')}>
+              <input
+                type="radio"
+                name="role"
+                value={r}
+                checked={r === role}
+                onChange={() => setRole(r)}
+              />
+              <span>
+                <b>{ru.roles[r]}</b>
+                <small>
+                  {r === 'admin'
+                    ? 'Все функции и спорные платежи'
+                    : r === 'operator'
+                      ? 'Загрузка, проверка и выгрузка'
+                      : 'Чтение без изменений'}
+                </small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         {!demo && (
           <label>
             Пароль
@@ -300,11 +282,8 @@ export default function Home() {
         <aside className={mobile ? 'open' : ''}>
           <Logo />
           <div className="workspace">
-            <FolderOpen />
-            <span>
-              <b>{session.demo ? 'Paper Lab' : 'Локальная база'}</b>
-              <small>{session.demo ? 'Демоданные' : 'Рабочая область'}</small>
-            </span>
+            <small>РАБОЧАЯ ОБЛАСТЬ</small>
+            <b>{session.demo ? 'Paper Lab' : 'Локальная база'}</b>
           </div>
           <nav aria-label="Навигация">
             {nav.map(([id, Icon], i) => (
@@ -326,12 +305,9 @@ export default function Home() {
             ))}
           </nav>
           <div className="user">
-            <span className="avatar">
-              <UserRound />
-            </span>
             <div>
               <b>{ru.roles[session.role]}</b>
-              <small>{session.role} · local</small>
+              <small>Локальная сессия</small>
             </div>
             <button
               className="icon"
@@ -352,7 +328,7 @@ export default function Home() {
               {session.demo ? 'Paper Lab' : 'Рабочая область'}
               <ChevronRight />
             </span>
-            <b>{ru.pages[page]}</b>
+            <h1>{page === 'home' ? 'Обзор операций' : ru.pages[page]}</h1>
             <div className="header-right">
               {waiting > 0 ? (
                 <button className="link" onClick={() => go('jobs')}>
@@ -366,18 +342,15 @@ export default function Home() {
                 </span>
               )}
               {session.demo && <span className="demo-mark">Демо</span>}
-            </div>
-          </header>
-          <div className="content">
-            <div className="page-title">
-              <h1>{page === 'home' ? 'Обзор операций' : ru.pages[page]}</h1>
               {canEdit && page === 'home' && (
-                <button className="primary" onClick={() => go('imports')}>
+                <button className="primary header-action" onClick={() => go('imports')}>
                   <Plus />
                   Импортировать
                 </button>
               )}
             </div>
+          </header>
+          <div className="content">
             {current?.kind === 'seed' && (
               <div className="seed">
                 Подготовка пакета демоданных <progress max={100} value={current.progress} />{' '}

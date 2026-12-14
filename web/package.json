@@ -1,0 +1,24 @@
+{
+  "name": "dataoffice-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "next build --webpack",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check app"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide-react": "1.91.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

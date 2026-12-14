@@ -1,0 +1,15 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+python-multipart==0.0.32
+sqlalchemy==2.0.59
+psycopg[binary]==3.3.10
+argon2-cffi==25.1.0
+openpyxl==3.1.5
+defusedxml==0.7.1
+pandas==2.2.3
+pypdf==6.21.4
+pypdfium2==5.13.0
+pillow==13.0.0
+reportlab==4.4.10
+google-auth==2.63.6
+requests==2.34.2

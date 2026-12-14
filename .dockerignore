@@ -1,0 +1,14 @@
+*
+!requirements.txt
+!dataoffice/
+!dataoffice/*.py
+!web/
+!web/app/
+!web/app/*
+!web/package*.json
+!web/tsconfig.json
+!web/next.config.mjs
+web/node_modules/
+web/.next/
+web/out/
+dataoffice/__pycache__/

@@ -1,0 +1,45 @@
+name: dataoffice
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: dataoffice_demo
+      POSTGRES_USER: dataoffice
+      POSTGRES_PASSWORD: local-demo-only
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dataoffice -d dataoffice_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [isolated]
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://dataoffice:local-demo-only@db/dataoffice_demo
+      DEMO: "1"
+      WATCH_SECONDS: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8030:8000"
+    volumes:
+      - documents:/data
+    networks: [isolated]
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 1536m
+    stop_grace_period: 60s
+networks:
+  isolated:
+    internal: true
+volumes:
+  database:
+  documents:

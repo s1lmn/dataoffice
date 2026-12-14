@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DataOffice · от прайса до Excel</title>
+  <meta name="description" content="Локальная демонстрация автоматизации реестров, проверки счетов и сверки платежей.">
+  <style>
+    :root { color-scheme: light; --ink:#123239; --green:#08735e; }
+    * { box-sizing:border-box }
+    body { margin:0; background:#f5f8f8; color:var(--ink); font: 16px/1.55 system-ui,sans-serif }
+    main { max-width:1080px; margin:auto; padding:48px 26px }
+    header, footer {display:flex; justify-content:space-between;gap:15px;flex-wrap:wrap;align-items:center}
+    header strong {font-size:23px;letter-spacing:-1px}
+    header small {color:var(--green);font-weight:700}
+    h1 {font-size:clamp(38px,6vw,74px);line-height:1.07;letter-spacing:-.055em;margin:70px 0 26px}
+    h2 {font-size:30px;letter-spacing:-.04em;line-height:1.2}
+    h1 span, a {color:var(--green)}
+    a:focus-visible {outline:3px solid var(--green);outline-offset:4px}
+    p {max-width:720px;color:#45616a}
+    .hero {font-size:clamp(17px,2vw,21px)}
+    .demo {display:block; width:100%; margin:36px 0 28px; background:#112f36;border-radius:18px;box-shadow:0 20px 55px #12323914}
+    .stats, .features { display:grid; gap:20px; grid-template-columns:repeat(3,1fr) }
+    .stats section { border-radius:16px; border:1px solid #dce7e6; background:white; padding:22px; font-size:14px }
+    .stats b { display:block; font-size:34px; letter-spacing:-1px; color:var(--green) }
+    .features {margin:62px 0;grid-template-columns:1fr 1fr;gap:26px;align-items:center}
+    img {width:100%;border-radius:12px;border:1px solid #dce7e6}
+    code {display:inline-block;max-width:100%;padding:11px 19px;border-radius:11px;background:#112f36;color:#affad6;overflow-wrap:anywhere}
+    footer {margin-top:62px;padding-top:20px;border-top:1px solid #d8e5e5;font-size:14px}
+    @media (max-width:700px) {.stats, .features {grid-template-columns:1fr}h1 {margin-top:46px} main {padding:26px 16px}}
+  </style>
+</head>
+<body><main>
+<header><strong>DataOffice</strong><small>Портфолио / Автоматизация данных</small></header>
+<h1>Сверка платежей<br><span>с доказательством каждой суммы.</span></h1>
+<p class="hero">У вымышленного магазина Paper Lab 20 прайсов поставщиков, банковская выписка и 30 счетов. Посмотрите, как из них получается проверяемый Excel-отчёт и какие решения остаются за человеком.</p>
+<video class="demo" src="demo.mp4" preload="metadata" poster="screenshots/01-overview.png" playsinline controls aria-label="Демонстрация с русскими подписями, без аудио"><a href="demo.mp4">Загрузить видео</a></video>
+<div class="stats">
+  <section><b>10 000 строк</b>9 900 приняты, 100 отложены на проверку. 2,034 с без OCR на PostgreSQL.</section>
+  <section><b>480 / 500</b>Заказов сверено автоматически. Все 500 статусов совпали с эталоном.</section>
+  <section><b>60 / 60</b>Точных значений номера, даты и итога на 20 чистых документах.</section>
+</div>
+<article class="features">
+  <a href="screenshots/02-document.png"><img src="screenshots/02-document.png" alt="Карточка счёта с нераспознанной суммой"></a>
+  <div><h2>Когда важнее не угадать</h2><p>На десяти сложных сканах извлечено 16 из 30 целевых значений. Остальные поля остались пустыми. Оператор сверяет их с изображением и сохраняет правку вместе с объяснением.</p></div>
+  <div><h2>Одна операция, одно распределение</h2><p>Частичный платёж не превращается в полную продажу. Контролёр может объяснить позднюю оплату, но не может зачесть тот же платёж дважды. Прежний отчёт доступен после пересчёта.</p></div>
+  <a href="screenshots/03-review.png"><img src="screenshots/03-review.png" alt="Решение по позднему платежу"></a>
+</article>
+<h2>Локальное демо</h2>
+<p>FastAPI, Next.js, PostgreSQL, Pandas, Tesseract. Для установки из репозитория на Linux с Python 3.12, Node.js 22+, Tesseract и шрифтами DejaVu:</p>
+<code>./run.sh</code>
+<p>Далее откройте 127.0.0.1:8030. Демонстрация использует синтетические данные и симулятор Google Sheets. Не бухгалтерская система. Результаты относятся только к указанному набору.</p>
+<footer><a href="benchmark-postgres.json">Протокол PostgreSQL</a><a href="benchmark-bilingual.json">Проверка OCR</a><a href="screenshots/04-report.png">Снимок отчёта</a><a href="demo.mp4">Видео, 79 с</a></footer>
+</main></body></html>

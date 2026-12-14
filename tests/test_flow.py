@@ -1,0 +1,268 @@
+import io
+import os
+import time
+from decimal import Decimal
+
+import pytest
+import sqlalchemy as sa
+from openpyxl import Workbook, load_workbook
+from PIL import Image, ImageDraw, ImageFont
+
+from dataoffice import db, documents, fixtures, ledger, tabular, worker
+from tests.conftest import login, task
+
+ORDERS = """code;date;currency;amount;cost;product;party
+A1;2026-12-01;RUB;1000;450;=SUM(1+2);Polar
+A2;01.12.2026;руб.;1000;200;Set;Polar
+A3;01/12/2026;RUB;1000;200;Kit;North
+A4;01/12/2026;RUB;1000;200;Kit;North
+A5;01/12/2026;RUB;1000;200;Kit;North
+A6;01/12/2026;RUB;1000;200;Kit;North
+"""
+BANK = """code;date;currency;amount;fee;reference;direction
+T1;01.12.2026;RUB;300;10;A1;payment
+T2;02.12.2026;RUB;700;10;A1;payment
+T3;05.12.2026;RUB;100;2;A1;refund
+T4;18.12.2026;RUB;1000;10;A2;payment
+T5;01.12.2026;RUB;600;10;A3;payment
+T6;01.12.2026;RUB;1000;10;wrong;payment
+T7;01.12.2026;USD;1000;10;A5;payment
+T8;01.12.2026;RUB;1001;10;A6;payment
+T8;01.12.2026;RUB;1001;10;A6;payment
+"""
+
+
+def ingest(name, body, kind):
+    blob = tabular.save_blob(name, body.encode(), "operator")
+    return tabular.run_table(blob, tabular.Profile(kind=kind), "operator")
+
+
+def reconcile():
+    ingest("orders.csv", ORDERS, "orders")
+    ingest("bank.csv", BANK, "bank")
+    return ledger.reconcile("operator")
+
+
+def test_amount_and_date_rules():
+    assert tabular.number("1 002,44") == Decimal("1002.44")
+    assert tabular.currency("₽") == "RUB"
+    assert tabular.parse_day("15/12/2026") == "2026-12-15"
+    for value in ["1.001", "0.0003", "1,234.56", "Infinity", "-1", "1e5"]:
+        with pytest.raises(ValueError):
+            tabular.number(value)
+    for value in ["31/02/2026", "12/23/2026", "01/02/03"]:
+        with pytest.raises(ValueError):
+            tabular.parse_day(value)
+
+
+def test_sheet_header_type_profile_and_replay(client):
+    login(client, "operator")
+    book = Workbook()
+    book.active.append(["Skip this"])
+    ws = book.create_sheet("Prices")
+    ws.append(["Price list"])
+    ws.append(["Item", "Day", "Currency", "Cost A", "Product", "Party"])
+    ws.append(["0001", "01/12/2026", "₽", "2 001,44", "  Album ", " Lab "])
+    ws.append(["0002", "01/12/2026", "₽", -1, "Other", "Lab"])
+    stream = io.BytesIO()
+    book.save(stream)
+
+    def upload():
+        return client.post("/imports", files={"file": ("products.xlsx", stream.getvalue())}).json()
+
+    item = upload()
+    assert not item["duplicate"] and upload()["duplicate"]
+    key = item["id"]
+    config = {
+        "sheet": "Prices",
+        "kind": "catalog",
+        "header": 2,
+        "mapping": {"code": "Item", "amount": "Cost A"},
+    }
+    preview = client.post("/mappings/preview", json={"file": key, "profile": config}).json()
+    assert preview["rows"][0]["data"] == {
+        "code": "0001",
+        "day": "2026-12-01",
+        "amount": 2001.44,
+        "currency": "RUB",
+        "product": "Album",
+        "party": "Lab",
+    }
+    assert "amount" in preview["rows"][1]["errors"]
+    assert client.post("/profiles", json={"name": "PL", "profile": config}).json()["version"] == 1
+    assert client.post("/profiles", json={"name": "PL", "profile": config}).json()["version"] == 1
+    assert (
+        client.post("/profiles", json={"name": "PL", "profile": config | {"header": 3}}).json()["version"]
+        == 2
+    )
+    result = task(client, f"/imports/{key}/run", config)
+    assert (result["good"], result["bad"]) == (1, 1)
+    assert task(client, f"/imports/{key}/run", config)["reused"]
+    issue = client.get("/issues").json()[0]
+    assert issue["line"] == 4 and issue["sheet"] == "Prices"
+    assert (
+        client.post("/issues/" + issue["id"] + "/correct", json={"changes": {"Cost A": "-3"}}).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/issues/" + issue["id"] + "/correct", json={"changes": {"Cost A": "33,99"}}
+        ).status_code
+        == 200
+    )
+    src = client.get("/sources/" + issue["id"]).json()
+    assert src["row"]["raw"]["Cost A"] == "-1"
+    assert src["normalized"]["amount"] == 33.99 and len(src["reviews"]) == 1
+    assert not client.get("/issues").json()
+    assert client.get("/workspace").json()["kinds"]["catalog"] == 2
+    assert client.request("DELETE", "/imports/" + key, json={}).status_code == 403
+
+
+def test_ledger_rounding_and_scenario_is_not_additive():
+    assert reconcile() == {"matched": 1, "partial": 1, "ambiguous": 3, "unmatched": 1}
+    actual = ledger.report(ledger.Options(tax_pct=6), "operator")
+    no_fee = ledger.report(ledger.Options(tax_pct=6, fee_mode="scenario", acquiring_pct=3), "operator")
+    # 1000 - 100 - 450 - (10 + 10 + 2) - 54
+    assert actual["summary"]["profit"] == "374.00"
+    assert no_fee["summary"]["profit"] == "366.00"
+    assert no_fee["summary"]["recorded"] == "22.00"
+    assert ledger.money(Decimal(".005")) == Decimal(".01")
+    other = ledger.report(ledger.Options(currency="USD"), "operator")
+    assert other["summary"]["count"] == 0 and other["summary"]["margin"] is None
+    with db.engine.connect() as c:
+        a, b, d = [db.one(c, db.reports, s["report"]) for s in (actual, no_fee, other)]
+    assert ledger.compare(a, b)["fee"] == "8.00"
+    with pytest.raises(tabular.Invalid):
+        ledger.compare(a, d)
+    assert ledger.report(ledger.Options(product="Kit"), "operator")["summary"]["count"] == 0
+    assert ledger.report(ledger.Options(party="North"), "operator")["summary"]["count"] == 0
+    assert ledger.report(ledger.Options(start="2026-12-02"), "operator")["summary"]["count"] == 0
+
+
+def test_manual_approval_and_prevent_double_spend(client):
+    reconcile()
+    login(client)
+    items = {row["code"]: row for row in client.get("/matches").json()}
+    assert not items["A5"]["paid"]
+    assert items["A2"]["state"] == "ambiguous" and items["A3"]["state"] == "partial"
+
+    def decide(order, ids):
+        return client.post(
+            "/matches/" + items[order]["id"] + "/approve",
+            json={"tx_ids": ids, "version": items[order]["version"], "reason": "Verified"},
+        )
+
+    assert decide("A5", items["A5"]["tx_ids"]).status_code == 422
+    assert decide("A3", items["A3"]["tx_ids"]).status_code == 422
+    assert decide("A4", items["A1"]["tx_ids"]).status_code == 422
+    assert decide("A2", items["A2"]["tx_ids"] * 2).status_code == 422
+    assert decide("A2", items["A2"]["tx_ids"]).json()["state"] == "manual"
+    assert decide("A2", items["A2"]["tx_ids"]).status_code == 422
+    assert decide("A4", items["A2"]["tx_ids"]).status_code == 422
+    detail = client.get("/matches/" + items["A4"]["id"]).json()
+    free = next(t["id"] for t in detail["free"] if t["code"] == "T6")
+    assert decide("A4", [free]).status_code == 200
+    assert task(client, "/reconciliations", {})["manual"] == 2
+    assert task(client, "/reports", {})["summary"]["count"] == 3
+    assert len(client.get("/matches?state=confirmed").json()) == 3
+    with db.engine.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(db.allocs)) == 5
+
+
+def test_full_export_and_api_no_formula(client):
+    reconcile()
+    login(client)
+    snap = task(client, "/reports", {})
+    assert snap == task(client, "/reports", {})
+    key = snap["report"]
+    data = client.get("/reports/" + key).json()
+    assert data["result"]["entries"][0]["product"] == "=SUM(1+2)"
+    a = task(client, "/exports", {"format": "xlsx", "report": key})
+    res = client.get("/exports/" + a["file"])
+    assert db.digest(res.content) == a["sha256"]
+    book = load_workbook(io.BytesIO(res.content))
+    assert book["Заказы"]["C2"].value == "'=SUM(1+2)"
+    assert all(cell.data_type != "f" for ws in book for row in ws for cell in row)
+    assert book["Заказы"]["H2"].value == 900
+    b = task(client, "/exports", {"format": "csv", "report": key})
+    assert "'=SUM(1+2)" in client.get("/exports/" + b["file"]).content.decode("utf-8-sig")
+    assert client.get("/exports/" + "a" * 64 + ".csv").status_code == 404
+
+
+def test_pdf_review_version_and_history(client, tmp_path):
+    login(client, "operator")
+    name, _ = fixtures.invoice(tmp_path, 0)
+    item = client.post("/imports", files={"file": (name, (tmp_path / name).read_bytes())}).json()
+    endpoint = "/documents/" + item["id"]
+    for _ in range(120):
+        r = client.get(endpoint)
+        if r.status_code == 200:
+            break
+        time.sleep(0.05)
+    assert r.status_code == 200
+    assert r.json()["fields"]["number"]["value"] == "INV-2500"
+    assert client.get(endpoint + "/pages/1").headers["content-type"] == "image/png"
+    assert client.get(endpoint + "/pages/2").status_code == 404
+    review = {"version": 1, "values": {"amount": ""}, "reason": "Insufficient", "confirm": True}
+    assert client.post(endpoint + "/review", json=review).status_code == 422
+    review["values"]["amount"] = "1234,56"
+    assert client.post(endpoint + "/review", json=review).json()["confirmed"]
+    assert client.post(endpoint + "/review", json=review).status_code == 422
+    action = client.get(endpoint).json()["reviews"][0]
+    assert action["before"]["amount"] == "1250.50" and action["after"]["amount"] == "1234.56"
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_image_with_unknown_fields(fmt):
+    image = Image.new("RGB", (850, 210), "white")
+    font = ImageFont.truetype("DejaVuSans.ttf", 48)
+    ImageDraw.Draw(image).text((40, 60), "Total: 512.00", fill="black", font=font)
+    buf = io.BytesIO()
+    image.save(buf, fmt)
+    blob = tabular.save_blob("partial." + fmt.lower(), buf.getvalue(), "operator")
+    documents.recognize(blob, "operator")
+    with db.engine.connect() as c:
+        fields = db.one(c, db.docs, blob["id"])["fields"]
+    assert fields["amount"]["value"] == "512.00" and fields["amount"]["bbox"]
+    assert fields["number"]["value"] == "" and fields["number"]["uncertain"]
+
+
+def test_scheduler_and_idempotence():
+    tabular.save_profile("Orders", tabular.Profile(kind="orders"), "operator")
+    path = db.ROOT / "inbox" / "Orders__first.csv"
+    path.write_text(ORDERS)
+    os.utime(path, (1, 1))
+    link = path.with_name("Orders__link.csv")
+    link.unlink(missing_ok=True)
+    link.symlink_to(path)
+    worker.scan_inbox()
+    worker.scan_inbox()
+    assert worker.tick()
+    worker.scan_inbox()
+    assert not worker.tick()
+    with db.engine.connect() as c:
+        assert len(ledger.register(c, "orders")) == 6
+        assert c.scalar(sa.select(sa.func.count()).select_from(db.files)) == 1
+
+
+def test_worker_retry_and_cancel(monkeypatch):
+    first = worker.submit("report", {}, "operator")
+    worker.cancel(first["id"], "operator")
+    assert not worker.tick()
+    second = worker.submit("report", {}, "operator")
+
+    def broken(job):
+        raise OSError("never display this sensitive error")
+
+    monkeypatch.setattr(worker, "process", broken)
+    for i in range(3):
+        assert worker.tick()
+        with db.engine.connect() as c:
+            result = db.one(c, db.jobs, second["id"])
+        assert "sensitive" not in result["error"]
+        if i < 2:
+            assert result["state"] == "queued" and result["next_run"] > time.time()
+            worker.update(second["id"], next_run=0)
+    assert result["state"] == "failed" and result["attempts"] == 3
+    with pytest.raises(tabular.Invalid):
+        worker.cancel(second["id"], "operator")

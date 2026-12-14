@@ -1,0 +1,14 @@
+# DataOffice · spreadsheet and invoice reconciliation
+
+A local, single-tenant workspace for reconciling supplier price lists, order registers and bank entries with auditable source rows. Review uncertain OCR fields next to a rasterized invoice, explain an ambiguous payment match, then export a versioned Excel report. The demo is synthetic and the interface is in Russian.
+
+- Start with `docker compose up --build` (PostgreSQL) or `./run.sh` (SQLite; Linux, Python 3.12, Node.js ≥22, Tesseract 5, English/Russian models and DejaVu fonts).
+- Open [localhost:8030](http://127.0.0.1:8030). Select **Контролёр** (controller) and **Открыть рабочую область**. Wait for 30 invoices to load in the background.
+- **Импорт** upload → **Сопоставление** map → **Качество данных** resolve issues → **Документы** review OCR → **Сверка** reconcile → **Отчёты** compare snapshots → **Экспорт** download.
+- `python -m pytest -q`, `python -m tests.benchmark`, `python -m tests.browser`. See [setup](README.md) and [measured results](TEST_REPORT.md).
+
+The fixed test corpus accounts for all 10,000 catalog rows and checks allocation totals and matching status on 500 orders. Number/date/total exact match was 60/60 on clean invoices and 16/30 on challenging scans. These are local test results, **not** production claims. Financial assumptions are estimates only.
+
+Google Sheets defaults to an offline simulator. The separate v4 adapter has contract tests but no live credentials were used. Never expose this local demo or use customer material. No payment, filing or legal validation features.
+
+[Annotated demo](docs/demo.mp4) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Known limitations](LIMITATIONS.md)

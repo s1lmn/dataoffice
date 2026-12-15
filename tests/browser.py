@@ -74,7 +74,9 @@ def exercise(page, url, temp, capture):
     def shot(name):
         page.evaluate("document.fonts.ready")
         if capture:
-            page.screenshot(path="docs/screenshots/" + name + ".png")
+            page.screenshot(
+                path=Path(os.environ.get("SCREENSHOTS", "docs/screenshots")) / (name + ".png")
+            )
 
     def width():
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
@@ -150,10 +152,11 @@ def exercise(page, url, temp, capture):
     expect(page.locator("dialog")).to_have_count(0)
     expect(page.get_by_role("button", name="Спорные · 4")).to_be_visible()
     nav("Отчёты")
-    page.get_by_label("Налог, % · оценка").fill("7")
+    page.get_by_label("Налог, % · оценка").fill("6")
     btn("Сформировать").click()
     expect(page.locator(".bottom-grid")).to_contain_text("Заказов: 481")
-    expect(page.locator(".bottom-grid")).to_contain_text("налог 7%")
+    expect(page.locator(".bottom-grid")).to_contain_text("налог 6%")
+    first_report = page.get_by_role("combobox", name="Снимок отчёта").input_value()
     shot("04-report")
     page.get_by_role("main").get_by_role("button", name="Экспорт", exact=True).click()
     page.locator("section.export", has_text="Отчёт Excel").get_by_role("button").click()
@@ -191,7 +194,26 @@ def exercise(page, url, temp, capture):
     btn("Подтвердить связь").click()
     expect(page.locator("dialog")).to_have_count(0)
     expect(btn("Повторная проверка · 1")).to_have_count(0)
-    print("Late refund: held, reviewed, confirmed")
+    nav("Отчёты")
+    page.get_by_label("Налог, % · оценка").fill("6")
+    btn("Сформировать").click()
+    selector = page.get_by_role("combobox", name="Снимок отчёта")
+    expect(selector).not_to_have_value(first_report)
+    page.get_by_label("Сравнить с другим снимком").select_option(first_report)
+    btn("Сравнить").click()
+    bridge = page.get_by_role("region", name="Изменения по заказам")
+    expect(bridge).to_contain_text("RF-0491")
+    expect(bridge.locator("tbody tr")).to_have_count(1)
+    expect(bridge).to_contain_text("SO-0491")
+    expect(bridge).to_contain_text("-96 ₽")
+    bridge.get_by_text("Расчёт", exact=True).click()
+    expect(bridge).to_contain_text("Возвраты: 100 ₽")
+    bridge.scroll_into_view_if_needed()
+    shot("07-snapshot-bridge")
+    bridge.get_by_text("Источник", exact=True).click()
+    expect(page.locator("dialog")).to_contain_text("SO-0491")
+    page.keyboard.press("Escape")
+    print("Late refund: held, reviewed, confirmed, explained down to source row")
     page.set_viewport_size({"width": 375, "height": 812})
     for name in [
         "Обзор",

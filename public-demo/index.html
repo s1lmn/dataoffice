@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DataOffice · SO-0491</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <strong class="brand"><svg aria-hidden="true" viewBox="0 0 36 36"><path fill="#f3bd51" d="M1 1h25v34H1z"/><path fill="#1745ae" d="M7 6h28v29H7z"/><path d="M12 14h18m-18 6h18m-18 6h10M24 11v12" fill="none" stroke="#fff" stroke-width="2"/></svg>DataOffice</strong>
+    <div><button id="lang">EN</button><button id="reset">Сбросить</button></div>
+  </div></header>
+  <main class="wrap">
+    <div class="intro">
+      <div><p class="label" id="label"></p><h1 id="headline"></h1></div>
+      <p class="context" id="context"></p>
+    </div>
+    <div class="grid">
+      <section class="ledger">
+        <div class="heading"><h2 id="ledgerTitle"></h2><span class="code">SO-0491</span></div>
+        <div id="rows"></div>
+        <div id="action"></div>
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+      <section class="sheet">
+        <div class="heading"><h2 id="sheetTitle"></h2><span id="sheetIndex" class="code"></span></div>
+        <div id="switches"></div>
+        <div id="totals"></div>
+      </section>
+    </div>
+    <footer><p id="safety"></p><details><summary id="proofTitle"></summary><p id="proof"></p></details></footer>
+    <noscript>Для показа нужен JavaScript. / Enable JavaScript for this demo.</noscript>
+  </main>
+</body></html>

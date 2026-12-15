@@ -34,6 +34,7 @@ jobs:
       - run: npm ci && npm run lint && npm run typecheck && npm run build
         working-directory: web
       - run: python -m tests.browser
+      - run: python -m tests.public_demo
       - name: Boot the documented loopback demo
         run: |
           trap 'docker compose down -v' EXIT

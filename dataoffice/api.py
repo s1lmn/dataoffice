@@ -540,6 +540,13 @@ def compare(key: Key, other: Key, role: Read):
     return ledger.compare(fetch(db.reports, key), fetch(db.reports, other))
 
 
+@app.get("/reports/{key}/changes/{other}")
+def changes(
+    key: Key, other: Key, role: Read, offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50)
+):
+    return ledger.changes(fetch(db.reports, key), fetch(db.reports, other), offset, limit)
+
+
 class Export(Input):
     report: Key | None = None
     format: Literal["xlsx", "csv", "registry"]

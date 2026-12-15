@@ -1,0 +1,87 @@
+{
+  "profile": "Local real • LibreOffice Calc, synthetic Paper Lab, SQLite, no Google API",
+  "engine": "LibreOfficeDev 26.8.0.0.alpha0 2c87e51eeaa2b413ff4ae097b2705eea1995d8e5",
+  "transfer": {
+    "id": "P-0541",
+    "date": "27.11.2026",
+    "ccy": "руб.",
+    "amount": "2143.50",
+    "fee": "53.59",
+    "order_id": "SO-0491",
+    "type": "payment"
+  },
+  "pending_orders": 480,
+  "delta": {
+    "code": "SO-0491",
+    "id": "233ca26e2f4e3f578b7d0ced188e431235c8f08a6108cbda5c5bcce1630a3a90",
+    "before": "manual",
+    "after": "manual",
+    "delta": {
+      "gross": "0.00",
+      "refunds": "100.00",
+      "net": "-100.00",
+      "fee": "2.00",
+      "tax": "-6.00",
+      "cost": "0.00",
+      "profit": "-96.00"
+    },
+    "added": [
+      "RF-0491"
+    ],
+    "removed": []
+  },
+  "snapshots": [
+    {
+      "report_id": "79792bb508f824c0f713ac555573b4887717005637834d2eba03c5bec294cbbd",
+      "sheets": 5,
+      "totals_checked": 7,
+      "orders_checked": 481,
+      "operations_checked": 531,
+      "original_intact": true,
+      "sample": {
+        "code": "SO-0491",
+        "day": "2026-11-15",
+        "product": "Графитовый карандаш",
+        "party": "Polar Loom",
+        "currency": "RUB",
+        "gross": "2143.50",
+        "refunds": "0.00",
+        "net": "2143.50",
+        "cost": "1243.23",
+        "fee": "53.59",
+        "recorded": "53.59",
+        "tax": "128.61",
+        "profit": "718.07",
+        "status": "manual",
+        "source": "orders.csv · CSV:492",
+        "id": "233ca26e2f4e3f578b7d0ced188e431235c8f08a6108cbda5c5bcce1630a3a90"
+      }
+    },
+    {
+      "report_id": "54c86f42ac8c9fabae44ac3a772b02c1530d43ce61efbc83fee77900de090cb4",
+      "sheets": 5,
+      "totals_checked": 7,
+      "orders_checked": 481,
+      "operations_checked": 532,
+      "original_intact": true,
+      "sample": {
+        "code": "SO-0491",
+        "day": "2026-11-15",
+        "product": "Графитовый карандаш",
+        "party": "Polar Loom",
+        "currency": "RUB",
+        "gross": "2143.50",
+        "refunds": "100.00",
+        "net": "2043.50",
+        "cost": "1243.23",
+        "fee": "55.59",
+        "recorded": "55.59",
+        "tax": "122.61",
+        "profit": "622.07",
+        "status": "manual",
+        "source": "orders.csv · CSV:492",
+        "id": "233ca26e2f4e3f578b7d0ced188e431235c8f08a6108cbda5c5bcce1630a3a90"
+      }
+    }
+  ]
+}

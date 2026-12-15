@@ -326,13 +326,135 @@ function SnapshotSelect({ id, set }: { id: string; set: (value: string) => void 
   );
 }
 
+type ChangeSet = {
+  base: string;
+  target: string;
+  totals: Pairs;
+  settings: string[];
+  changed: number;
+  offset: number;
+  rows: {
+    id: string;
+    code: string;
+    before: string;
+    after: string;
+    delta: Pairs;
+    added: string[];
+    removed: string[];
+  }[];
+};
+const settingLabels: Pairs = {
+  start: 'начало периода',
+  end: 'конец периода',
+  product: 'товар',
+  party: 'контрагент',
+  tax_pct: 'налог',
+  fee_mode: 'вид комиссии',
+  acquiring_pct: 'ставка эквайринга',
+};
+function ChangePanel({
+  diff,
+  currency,
+  turn,
+}: {
+  diff: ChangeSet;
+  currency: string;
+  turn: (offset: number) => void;
+}) {
+  const { busy } = useOffice();
+  const status = (state: string) => (state === 'outside' ? 'Вне снимка' : ru.states[state] || state);
+  return (
+    <section className="panel flush" aria-label="Изменения по заказам">
+      <div className="bar-head">
+        <h2>Что изменилось по заказам</h2>
+        <span className="micro">База → выбранный · {diff.changed}</span>
+      </div>
+      {diff.settings.length > 0 && (
+        <p className="callout">
+          Разные параметры: {diff.settings.map((key) => settingLabels[key] || key).join(', ')}. Разница
+          может быть связана с отбором или расчётом, а не с новой оплатой.
+        </p>
+      )}
+      {diff.changed === 0 ? (
+        <Empty>Состав и суммы заказов не изменились</Empty>
+      ) : (
+        <>
+          <div className="scroll">
+            <table aria-label="Причины изменения результата">
+              <thead>
+                <tr>
+                  <th>Заказ</th>
+                  <th>Статус и операции в отчёте</th>
+                  <th className="number">Δ выручки</th>
+                  <th className="number">Δ результата</th>
+                  <th>Строка</th>
+                </tr>
+              </thead>
+              <tbody>
+                {diff.rows.map((row) => (
+                  <tr key={row.code}>
+                    <td>{row.code}</td>
+                    <td>
+                      {row.before === row.after
+                        ? status(row.after)
+                        : status(row.before) + ' → ' + status(row.after)}
+                      {row.added.length > 0 && <div>Добавлено: {row.added.join(', ')}</div>}
+                      {row.removed.length > 0 && <div>Исключено: {row.removed.join(', ')}</div>}
+                      <details>
+                        <summary>Расчёт</summary>
+                        {['gross', 'refunds', 'cost', 'fee', 'tax'].map((k) => (
+                          <div key={k}>
+                            {ru.fields[k]}: {cash(row.delta[k], currency)}
+                          </div>
+                        ))}
+                      </details>
+                    </td>
+                    <td className="number">{cash(row.delta.net, currency)}</td>
+                    <td className="number">{cash(row.delta.profit, currency)}</td>
+                    <td>
+                      <Origin id={row.id} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {diff.changed > 20 && (
+            <div className="pager">
+              <button
+                className="secondary"
+                disabled={busy || diff.offset === 0}
+                onClick={() => turn(diff.offset - 20)}
+              >
+                Назад
+              </button>
+              {diff.offset + 1}–{diff.offset + diff.rows.length} из {diff.changed}
+              <button
+                className="secondary"
+                disabled={busy || diff.offset + diff.rows.length >= diff.changed}
+                onClick={() => turn(diff.offset + 20)}
+              >
+                Дальше
+              </button>
+            </div>
+          )}
+          <p className="panel-foot">
+            Сначала самые большие изменения результата. Операции исключены из расчёта, а не удалены из
+            банка.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Reports() {
   const { ws, api, run, task, busy, canEdit, go, filter } = useOffice();
   const [id, setId] = useState(filter || ws.reports[0]?.id || ''),
     [snap, setSnap] = useState<Snapshot | null>(null);
   const [tab, setTab] = useState<'entries' | 'exceptions' | 'transactions'>('entries'),
     [offset, setOffset] = useState(0);
-  const [diff, setDiff] = useState<Pairs | null>(null),
+  const [comparison, setDiff] = useState<ChangeSet | null>(null),
     [base, setBase] = useState('');
   const [options, setOptions] = useState<Pairs>({
     currency: 'RUB',
@@ -367,12 +489,17 @@ export function Reports() {
       live = false;
     };
   }, [id, api]);
+  const diff = comparison?.base === base && comparison.target === id ? comparison : null;
+  const compare = (offset = 0) =>
+    run(async () =>
+      setDiff(await api<ChangeSet>('/reports/' + base + '/changes/' + id + '?offset=' + offset)),
+    );
   const field = (key: string) => ({
     value: options[key],
     onChange: (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) =>
       setOptions({ ...options, [key]: e.target.value }),
   });
-  const result = snap?.result,
+  const result = snap?.id === id ? snap.result : undefined,
     size = 25;
   const list = result?.[tab].slice(offset, offset + size) || [];
   const cols =
@@ -504,23 +631,19 @@ export function Reports() {
                     ))}
                 </select>
               </label>
-              <button
-                className="secondary"
-                disabled={!base || busy}
-                onClick={() =>
-                  run(async () => setDiff(await api<Pairs>('/reports/' + base + '/compare/' + id)))
-                }
-              >
+              <button className="secondary" disabled={!base || busy} onClick={() => compare()}>
                 Сравнить
               </button>
               {diff && (
                 <p className="callout">
-                  Выбранный минус база: выручка {cash(diff.net, result.summary.currency)}, результат{' '}
-                  {cash(diff.profit, result.summary.currency)}, заказов {diff.count}.
+                  Выбранный минус база: выручка {cash(diff.totals.net, result.summary.currency)},
+                  результат {cash(diff.totals.profit, result.summary.currency)}, заказов{' '}
+                  {diff.totals.count}.
                 </p>
               )}
             </section>
           </div>
+          {diff && <ChangePanel diff={diff} currency={result.summary.currency} turn={compare} />}
           <section className="panel flush">
             <div className="tabs">
               {(['entries', 'transactions', 'exceptions'] as const).map((k, i) => (

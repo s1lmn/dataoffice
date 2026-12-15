@@ -412,3 +412,57 @@ def compare(first, second):
         for k in a
         if k not in ("currency",) and b[k] is not None and a[k] is not None
     }
+
+
+def changes(first, second, offset=0, limit=20):
+    """Explain a change using only two immutable reports, never today's mutable register."""
+    totals = compare(first, second)
+    money_fields = ("gross", "refunds", "net", "fee", "tax", "cost", "profit")
+
+    def index(report):
+        result = report["result"]
+        # The exception list also contains unallocated bank movements. These
+        # are not orders, even if a bank's code happens to match an order ID.
+        rows = {r["code"]: r for r in result["exceptions"] if r["status"] != "unallocated"}
+        rows.update({r["code"]: r for r in result["entries"]})
+        movements = defaultdict(set)
+        for t in result["transactions"]:
+            movements[t["order"]].add(t["code"])
+        return rows, movements
+
+    a, left = index(first)
+    b, right = index(second)
+    rows = []
+    for code in sorted(a.keys() | b.keys()):
+        old, new = a.get(code, {}), b.get(code, {})
+        if old == new and left[code] == right[code]:
+            continue
+        delta = {key: Decimal(new.get(key, ZERO)) - Decimal(old.get(key, ZERO)) for key in money_fields}
+        rows.append(
+            {
+                "code": code,
+                "id": (new or old)["id"],
+                "before": old.get("status", "outside"),
+                "after": new.get("status", "outside"),
+                "delta": {key: str(value) for key, value in delta.items()},
+                "added": sorted(right[code] - left[code]),
+                "removed": sorted(left[code] - right[code]),
+            }
+        )
+    # Reconciliation invariant: the order-level bridge must explain every kopeck.
+    for field in money_fields:
+        if sum((Decimal(row["delta"][field]) for row in rows), ZERO) != Decimal(totals[field]):
+            raise Invalid("Не удалось объяснить разницу по заказам. Проверьте снимки.")
+    rows.sort(
+        key=lambda r: (-abs(Decimal(r["delta"]["profit"])), -abs(Decimal(r["delta"]["net"])), r["code"])
+    )
+    assumptions = [key for key, value in first["options"].items() if value != second["options"].get(key)]
+    return {
+        "base": first["id"],
+        "target": second["id"],
+        "totals": totals,
+        "settings": assumptions,
+        "changed": len(rows),
+        "rows": rows[offset : offset + limit],
+        "offset": offset,
+    }

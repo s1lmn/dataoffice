@@ -323,6 +323,23 @@ def test_late_refund_blocks_stale_review_and_preserves_old_xlsx(client):
     assert revised["summary"]["count"] == 2
     assert revised["summary"]["profit"] == "1008.00"  # 374 + 1000 - 100 - 200 - 12 - 54
     assert client.get(old_path + "/compare/" + revised["report"]).json()["profit"] == "-96.00"
+    held_diff = client.get(old_path + "/changes/" + pending["report"]).json()
+    assert held_diff["changed"] == 1
+    assert held_diff["rows"][0]["after"] == "review"
+    assert held_diff["rows"][0]["removed"] == ["T4"]
+    delta = client.get(old_path + "/changes/" + revised["report"]).json()
+    assert delta["changed"] == 1 and not delta["settings"]
+    row = delta["rows"][0]
+    assert row["code"] == "A2" and row["added"] == ["T9"] and not row["removed"]
+    assert row["delta"] == {
+        "gross": "0.00",
+        "refunds": "100.00",
+        "net": "-100.00",
+        "fee": "2.00",
+        "tax": "-6.00",
+        "cost": "0.00",
+        "profit": "-96.00",
+    }
     assert client.get(old_path).json() == old_data
     assert client.get(file_url).content == saved_bytes
     assert task(client, "/reports", opts) == revised
@@ -365,3 +382,53 @@ def test_rejected_order_reopens_only_when_evidence_changes():
         assert current["paid"] == Decimal("1000.00") and len(current["tx_ids"]) == 2
     ledger.approve(key, current["version"], [], "Нужно уточнить отправителя", True, "admin")
     assert ledger.reconcile("operator")["rejected"] == 1
+
+
+def test_snapshot_comparison_explains_filters_and_permissions(client):
+    reconcile()
+    original = ledger.report(ledger.Options(), "operator")["report"]
+    filtered = ledger.report(ledger.Options(product="Kit"), "operator")["report"]
+    other = ledger.report(ledger.Options(currency="USD"), "operator")["report"]
+    path = "/reports/" + original + "/changes/"
+    assert client.get(path + filtered).status_code in (401, 403)
+    login(client, "viewer")
+    assert client.get(path + other).status_code == 422
+    assert client.get(path + filtered + "?limit=51").status_code == 422
+    delta = client.get(path + filtered + "?limit=1").json()
+    assert delta["settings"] == ["product"] and delta["changed"] == 2
+    assert delta["rows"][0]["code"] == "A1"
+    assert delta["rows"][0]["after"] == "outside"
+    assert delta["rows"][0]["delta"]["net"] == "-900.00"
+    next_row = client.get(path + filtered + "?offset=1&limit=1").json()["rows"][0]
+    assert next_row["code"] == "A2" and next_row["before"] == "ambiguous"
+    assert client.get(path + original).json()["changed"] == 0
+
+
+def test_equal_totals_do_not_hide_swapped_orders():
+    # A and B offset exactly. A totals-only comparison would miss both.
+    def snap(code):
+        item = {
+            "id": code,
+            "code": code,
+            "status": "manual",
+            "gross": "20.25",
+            "net": "20.25",
+            "profit": "20.25",
+        }
+        summary = {
+            k: item.get(k, "0.00") for k in ("gross", "refunds", "net", "cost", "tax", "fee", "profit")
+        }
+        return {
+            "id": code,
+            "options": {},
+            "result": {
+                "summary": dict(summary, currency="RUB"),
+                "entries": [item],
+                "transactions": [],
+                "exceptions": [{"code": code, "status": "unallocated"}],
+            },
+        }
+
+    diff = ledger.changes(snap("A"), snap("B"))
+    assert diff["changed"] == 2 and diff["totals"]["profit"] == "0.00"
+    assert [row["delta"]["net"] for row in diff["rows"]] == ["-20.25", "20.25"]

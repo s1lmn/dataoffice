@@ -1,0 +1,94 @@
+{
+  "runtime": {
+    "python": "3.12.16",
+    "system": "Linux",
+    "tesseract": "tesseract 5.5.0",
+    "database": "sqlite",
+    "pandas": "2.2.3",
+    "openpyxl": "3.1.5",
+    "pypdf": "6.21.4",
+    "pillow": "13.0.0"
+  },
+  "DO-A1": {
+    "suppliers": 20,
+    "accepted": 9900,
+    "rejected": 100,
+    "wall_seconds": 1.6
+  },
+  "DO-A2": {
+    "orders": 500,
+    "unique_allocations": 530,
+    "bank_rows": 550,
+    "duplicate_bank_rows": 1,
+    "states": {
+      "ambiguous": 5,
+      "matched": 480,
+      "partial": 10,
+      "unmatched": 5
+    }
+  },
+  "DO-A4": {
+    "report_id": "67be2ea15d8bb71a7eaebe36a7a55ffa760d2be51179b42226aa6e4f61c64b58",
+    "summary": {
+      "gross": "1350160.00",
+      "refunds": "3000.00",
+      "net": "1347160.00",
+      "cost": "783092.80",
+      "fee": "33754.00",
+      "recorded": "33754.00",
+      "tax": "80829.60",
+      "profit": "449483.60",
+      "margin": "33.37",
+      "count": 480,
+      "currency": "RUB",
+      "exceptions": 39
+    },
+    "replay": "identical"
+  },
+  "DO-A5": {
+    "xlsx_totals_matched": 7,
+    "detail_rows_matched": 480,
+    "tabs": 5
+  },
+  "DO-A6": {
+    "mode": "Simulator",
+    "verified": true,
+    "title": "DataOffice_67be2ea15d8bb71a",
+    "range": "A1:B23"
+  },
+  "DO-A3": {
+    "text": {
+      "documents": 10,
+      "recognized": 30,
+      "correct": 30,
+      "target_fields": 30,
+      "precision": 1.0,
+      "recall": 1.0,
+      "flagged_documents": 0,
+      "wall_seconds": 3.225,
+      "reader": "text"
+    },
+    "scan": {
+      "documents": 10,
+      "recognized": 30,
+      "correct": 30,
+      "target_fields": 30,
+      "precision": 1.0,
+      "recall": 1.0,
+      "flagged_documents": 2,
+      "wall_seconds": 6.401,
+      "reader": "tesseract:eng"
+    },
+    "hard": {
+      "documents": 10,
+      "recognized": 16,
+      "correct": 16,
+      "target_fields": 30,
+      "precision": 1.0,
+      "recall": 0.5333,
+      "flagged_documents": 10,
+      "wall_seconds": 7.049,
+      "reader": "tesseract:eng"
+    }
+  }
+}

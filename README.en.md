@@ -1,6 +1,6 @@
 # DataOffice · spreadsheet and invoice reconciliation
 
-**[Open the public demo](https://egor-ivanov-demo-lab.s1lm3n.chatgpt.site/dataoffice/index.html)** · Synthetic data, browser-local reset, no connection to production systems.
+**[Interactive demo files](public-demo/).** Serve `public-demo/` locally or copy it to your static website. Uses synthetic data and resets on reload.
 
 A local, single-tenant workspace for reconciling supplier price lists, order registers and bank entries with auditable source rows. Review uncertain OCR fields next to a rasterized invoice, explain an ambiguous payment match, then export a versioned Excel report. The demo is synthetic and the interface is in Russian.
 
